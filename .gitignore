@@ -30,3 +30,13 @@ Thumbs.db
 
 # PyInstaller
 *.spec
+
+# 需求文档（不上传 GitHub）
+*需求*.docx
+*需求*.md
+*需求*.doc
+
+# GitHub Actions 使用说明（不上传 GitHub）
+GITHUB_ACTIONS使用说明.md
+
+
