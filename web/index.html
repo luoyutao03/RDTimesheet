@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>研发工时管理系统</title>
+    <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://unpkg.com/element-plus"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', Arial, sans-serif; }
+        .login-container {
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        .login-box {
+            width: 400px;
+            padding: 40px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        .login-title {
+            text-align: center;
+            font-size: 24px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 30px;
+        }
+        .layout-container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            height: 60px;
+            background: linear-gradient(90deg, #409eff 0%, #66b1ff 100%);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            color: white;
+        }
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .logo {
+            font-size: 20px;
+            font-weight: bold;
+        }
+        .main-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+        }
+        .sidebar {
+            width: 220px;
+            background: #304156;
+            overflow-y: auto;
+        }
+        .sidebar .el-menu {
+            border-right: none;
+        }
+        .content-wrapper {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            background: #f0f2f5;
+        }
+        .page-card {
+            background: white;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        .stat-cards {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 20px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            padding: 20px;
+            border-radius: 8px;
+            color: white;
+        }
+        .stat-card.blue { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .stat-card.green { background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%); }
+        .stat-card.orange { background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); }
+        .stat-card.purple { background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); }
+        .stat-value { font-size: 32px; font-weight: bold; }
+        .stat-label { font-size: 14px; opacity: 0.9; margin-top: 5px; }
+        .chart-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        .chart-box {
+            height: 350px;
+        }
+        .project-tag { padding: 4px 12px; border-radius: 4px; display: inline-block; }
+        .project-tag.active { background: #e6f7ff; color: #1890ff; }
+        .project-tag.closed { background: #fff1f0; color: #f5222d; }
+        .user-info { display: flex; align-items: center; gap: 10px; }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div v-if="!isLoggedIn" class="login-container">
+            <div class="login-box">
+                <div class="login-title">
+                    <i class="fas fa-clock" style="margin-right: 10px;"></i>
+                    研发工时管理系统
+                </div>
+                <el-form :model="loginForm" label-width="0">
+                    <el-form-item>
+                        <el-input v-model="loginForm.username" placeholder="用户名" prefix-icon="User" size="large"></el-input>
+                    </el-form-item>
+                    <el-form-item>
+                        <el-input v-model="loginForm.password" type="password" placeholder="密码" prefix-icon="Lock" size="large" @keyup.enter="handleLogin"></el-input>
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button type="primary" size="large" style="width: 100%;" @click="handleLogin" :loading="loggingIn">登录</el-button>
+                    </el-form-item>
+                </el-form>
+                <div style="text-align: center; color: #999; font-size: 12px; margin-top: 20px;">
+                    测试账号：admin/admin123 (管理员) | user1/123456 (普通员工)
+                </div>
+            </div>
+        </div>
+        
+        <div v-else class="layout-container">
+            <div class="header">
+                <div class="header-left">
+                    <div class="logo">
+                        <i class="fas fa-chart-line" style="margin-right: 8px;"></i>
+                        研发工时管理系统
+                    </div>
+                </div>
+                <div class="user-info">
+                    <span><i class="fas fa-user-circle"></i> {{ currentUser?.name }}</span>
+                    <el-tag type="info">{{ currentUser?.role === 'admin' ? '管理员' : currentUser?.role === 'manager' ? '项目经理' : '普通员工' }}</el-tag>
+                    <el-button type="danger" size="small" text @click="handleLogout">退出</el-button>
+                </div>
+            </div>
+            
+            <div class="main-container">
+                <div class="sidebar">
+                    <el-menu
+                        :default-active="activeMenu"
+                        background-color="#304156"
+                        text-color="#bfcbd9"
+                        active-text-color="#409eff"
+                        @select="handleMenuSelect"
+                    >
+                        <el-menu-item index="dashboard">
+                            <i class="fas fa-tachometer-alt"></i>
+                            <span>工作台</span>
+                        </el-menu-item>
+                        <el-menu-item index="timesheet">
+                            <i class="fas fa-clock"></i>
+                            <span>工时填报</span>
+                        </el-menu-item>
+                        <el-menu-item index="timesheet-list">
+                            <i class="fas fa-list"></i>
+                            <span>工时记录</span>
+                        </el-menu-item>
+                        <el-menu-item index="projects">
+                            <i class="fas fa-project-diagram"></i>
+                            <span>项目管理</span>
+                        </el-menu-item>
+                        <el-menu-item index="users">
+                            <i class="fas fa-users"></i>
+                            <span>用户管理</span>
+                        </el-menu-item>
+                        <el-menu-item index="reports">
+                            <i class="fas fa-chart-bar"></i>
+                            <span>统计报表</span>
+                        </el-menu-item>
+                    </el-menu>
+                </div>
+                
+                <div class="content-wrapper">
+                    <div v-if="activeMenu === 'dashboard'" class="page-card">
+                        <h2 style="margin-bottom: 20px;">工作台</h2>
+                        
+                        <div class="stat-cards">
+                            <div class="stat-card blue">
+                                <div class="stat-value">{{ dashboard.total_timesheets }}</div>
+                                <div class="stat-label">本月工时记录</div>
+                            </div>
+                            <div class="stat-card green">
+                                <div class="stat-value">{{ dashboard.total_hours }}h</div>
+                                <div class="stat-label">本月总工时</div>
+                            </div>
+                            <div class="stat-card orange">
+                                <div class="stat-value">{{ projects.length }}</div>
+                                <div class="stat-label">进行中项目</div>
+                            </div>
+                            <div class="stat-card purple">
+                                <div class="stat-value">{{ users.length }}</div>
+                                <div class="stat-label">团队成员</div>
+                            </div>
+                        </div>
+                        
+                        <div class="chart-container">
+                            <div class="page-card chart-box">
+                                <h4 style="margin-bottom: 15px;">项目工时分布</h4>
+                                <div ref="projectChartRef" style="width: 100%; height: 280px;"></div>
+                            </div>
+                            <div class="page-card chart-box">
+                                <h4 style="margin-bottom: 15px;">员工工时统计</h4>
+                                <div ref="userChartRef" style="width: 100%; height: 280px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div v-if="activeMenu === 'timesheet'" class="page-card">
+                        <h2 style="margin-bottom: 20px;">工时填报</h2>
+                        <el-form :model="timesheetForm" label-width="100px" style="max-width: 600px;">
+                            <el-form-item label="项目">
+                                <el-select v-model="timesheetForm.project_id" placeholder="请选择项目" style="width: 100%;">
+                                    <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id"></el-option>
+                                </el-select>
+                            </el-form-item>
+                            <el-form-item label="日期">
+                                <el-date-picker v-model="timesheetForm.work_date" type="date" placeholder="选择日期" style="width: 100%;"></el-date-picker>
+                            </el-form-item>
+                            <el-form-item label="工时">
+                                <el-input-number v-model="timesheetForm.hours" :min="0.5" :max="12" :step="0.5" style="width: 100%;"></el-input-number>
+                            </el-form-item>
+                            <el-form-item label="工时类型">
+                                <el-select v-model="timesheetForm.work_type" style="width: 100%;">
+                                    <el-option label="R&D-D (直接研发)" value="R&D-D"></el-option>
+                                    <el-option label="R&D-I (间接研发)" value="R&D-I"></el-option>
+                                    <el-option label="MGT/ADM (管理)" value="MGT/ADM"></el-option>
+                                    <el-option label="LVE (休假)" value="LVE"></el-option>
+                                </el-select>
+                            </el-form-item>
+                            <el-form-item label="任务描述">
+                                <el-input v-model="timesheetForm.task_description" type="textarea" :rows="4" placeholder="请描述工作内容"></el-input>
+                            </el-form-item>
+                            <el-form-item>
+                                <el-button type="primary" @click="submitTimesheet">提交</el-button>
+                                <el-button @click="resetTimesheet">重置</el-button>
+                            </el-form-item>
+                        </el-form>
+                    </div>
+                    
+                    <div v-if="activeMenu === 'timesheet-list'" class="page-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                            <h2>工时记录</h2>
+                            <div style="display: flex; gap: 10px;">
+                                <el-select v-model="filter.project_id" placeholder="项目" clearable style="width: 200px;">
+                                    <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id"></el-option>
+                                </el-select>
+                                <el-date-picker v-model="filter.dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期"></el-date-picker>
+                                <el-button type="primary" @click="loadTimesheets">查询</el-button>
+                            </div>
+                        </div>
+                        <el-table :data="timesheets" stripe>
+                            <el-table-column prop="work_date" label="日期" width="120"></el-table-column>
+                            <el-table-column prop="user_name" label="员工" width="120"></el-table-column>
+                            <el-table-column prop="project_name" label="项目"></el-table-column>
+                            <el-table-column prop="task_description" label="任务描述" show-overflow-tooltip></el-table-column>
+                            <el-table-column prop="hours" label="工时(h)" width="100"></el-table-column>
+                            <el-table-column prop="work_type" label="类型" width="140">
+                                <template #default="scope">
+                                    <el-tag v-if="scope.row.work_type === 'R&D-D'" type="success">R&D-D</el-tag>
+                                    <el-tag v-else-if="scope.row.work_type === 'R&D-I'" type="info">R&D-I</el-tag>
+                                    <el-tag v-else type="warning">{{ scope.row.work_type }}</el-tag>
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="操作" width="150">
+                                <template #default="scope">
+                                    <el-button type="primary" size="small" text @click="editTimesheet(scope.row)">编辑</el-button>
+                                    <el-button type="danger" size="small" text @click="deleteTimesheet(scope.row)">删除</el-button>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                    
+                    <div v-if="activeMenu === 'projects'" class="page-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                            <h2>项目管理</h2>
+                            <el-button type="primary" @click="showProjectDialog = true">新增项目</el-button>
+                        </div>
+                        <el-table :data="projects" stripe>
+                            <el-table-column prop="code" label="项目编号" width="140"></el-table-column>
+                            <el-table-column prop="name" label="项目名称"></el-table-column>
+                            <el-table-column prop="manager_name" label="项目经理" width="120"></el-table-column>
+                            <el-table-column prop="budget" label="预算" width="140">
+                                <template #default="scope">¥{{ scope.row.budget?.toLocaleString() }}</template>
+                            </el-table-column>
+                            <el-table-column label="周期" width="240">
+                                <template #default="scope">{{ scope.row.start_date }} ~ {{ scope.row.end_date || '至今' }}</template>
+                            </el-table-column>
+                            <el-table-column prop="status" label="状态" width="100">
+                                <template #default="scope">
+                                    <span class="project-tag" :class="scope.row.status">{{ scope.row.status === 'active' ? '进行中' : '已关闭' }}</span>
+                                </template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                    
+                    <div v-if="activeMenu === 'users'" class="page-card">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                            <h2>用户管理</h2>
+                            <el-button type="primary" @click="showUserDialog = true">新增用户</el-button>
+                        </div>
+                        <el-table :data="users" stripe>
+                            <el-table-column prop="employee_id" label="工号" width="120"></el-table-column>
+                            <el-table-column prop="name" label="姓名" width="100"></el-table-column>
+                            <el-table-column prop="username" label="用户名" width="120"></el-table-column>
+                            <el-table-column prop="department" label="部门" width="140"></el-table-column>
+                            <el-table-column prop="position" label="职位" width="140"></el-table-column>
+                            <el-table-column prop="role" label="角色" width="120">
+                                <template #default="scope">
+                                    <el-tag>{{ scope.row.role === 'admin' ? '管理员' : scope.row.role === 'manager' ? '项目经理' : '普通员工' }}</el-tag>
+                                </template>
+                            </el-table-column>
+                            <el-table-column prop="hourly_rate" label="小时费率" width="100">
+                                <template #default="scope">¥{{ scope.row.hourly_rate }}</template>
+                            </el-table-column>
+                        </el-table>
+                    </div>
+                    
+                    <div v-if="activeMenu === 'reports'" class="page-card">
+                        <h2 style="margin-bottom: 20px;">统计报表</h2>
+                        <div style="margin-bottom: 20px;">
+                            <el-button type="primary" @click="exportExcel">导出Excel</el-button>
+                        </div>
+                        <div class="stat-cards">
+                            <div class="stat-card blue">
+                                <div class="stat-value">{{ dashboard.total_timesheets }}</div>
+                                <div class="stat-label">总记录数</div>
+                            </div>
+                            <div class="stat-card green">
+                                <div class="stat-value">{{ dashboard.total_hours }}h</div>
+                                <div class="stat-label">总工时</div>
+                            </div>
+                            <div class="stat-card orange">
+                                <div class="stat-value">{{ (dashboard.total_hours / 22).toFixed(1) }}h</div>
+                                <div class="stat-label">日均工时</div>
+                            </div>
+                            <div class="stat-card purple">
+                                <div class="stat-value">¥{{ (dashboard.total_hours * 50).toLocaleString() }}</div>
+                                <div class="stat-label">预估人力成本</div>
+                            </div>
+                        </div>
+                        <div class="chart-container" style="margin-top: 20px;">
+                            <div class="page-card chart-box">
+                                <h4 style="margin-bottom: 15px;">项目工时分布</h4>
+                                <div ref="reportProjectChartRef" style="width: 100%; height: 280px;"></div>
+                            </div>
+                            <div class="page-card chart-box">
+                                <h4 style="margin-bottom: 15px;">员工工时排行</h4>
+                                <div ref="reportUserChartRef" style="width: 100%; height: 280px;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <el-dialog v-model="showProjectDialog" title="新增项目" width="500px">
+            <el-form :model="projectForm" label-width="100px">
+                <el-form-item label="项目名称"><el-input v-model="projectForm.name"></el-input></el-form-item>
+                <el-form-item label="项目编号"><el-input v-model="projectForm.code"></el-input></el-form-item>
+                <el-form-item label="项目经理">
+                    <el-select v-model="projectForm.manager_id" style="width: 100%;">
+                        <el-option v-for="u in users" :key="u.id" :label="u.name" :value="u.id"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="预算"><el-input-number v-model="projectForm.budget" style="width: 100%;"></el-input-number></el-form-item>
+                <el-form-item label="开始日期"><el-date-picker v-model="projectForm.start_date" type="date" style="width: 100%;"></el-date-picker></el-form-item>
+                <el-form-item label="结束日期"><el-date-picker v-model="projectForm.end_date" type="date" style="width: 100%;"></el-date-picker></el-form-item>
+                <el-form-item label="描述"><el-input v-model="projectForm.description" type="textarea"></el-input></el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="showProjectDialog = false">取消</el-button>
+                <el-button type="primary" @click="saveProject">保存</el-button>
+            </template>
+        </el-dialog>
+        
+        <el-dialog v-model="showUserDialog" title="新增用户" width="500px">
+            <el-form :model="userForm" label-width="100px">
+                <el-form-item label="工号"><el-input v-model="userForm.employee_id"></el-input></el-form-item>
+                <el-form-item label="姓名"><el-input v-model="userForm.name"></el-input></el-form-item>
+                <el-form-item label="用户名"><el-input v-model="userForm.username"></el-input></el-form-item>
+                <el-form-item label="密码"><el-input v-model="userForm.password" type="password"></el-input></el-input-item>
+                <el-form-item label="部门"><el-input v-model="userForm.department"></el-input></el-form-item>
+                <el-form-item label="职位"><el-input v-model="userForm.position"></el-input></el-form-item>
+                <el-form-item label="角色">
+                    <el-select v-model="userForm.role" style="width: 100%;">
+                        <el-option label="普通员工" value="member"></el-option>
+                        <el-option label="项目经理" value="manager"></el-option>
+                        <el-option label="管理员" value="admin"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="小时费率"><el-input-number v-model="userForm.hourly_rate" style="width: 100%;"></el-input-number></el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="showUserDialog = false">取消</el-button>
+                <el-button type="primary" @click="saveUser">保存</el-button>
+            </template>
+        </el-dialog>
+        
+        <el-dialog v-model="showEditTimesheetDialog" title="编辑工时" width="500px">
+            <el-form :model="editTimesheetForm" label-width="100px">
+                <el-form-item label="项目">
+                    <el-select v-model="editTimesheetForm.project_id" placeholder="请选择项目" style="width: 100%;">
+                        <el-option v-for="p in projects" :key="p.id" :label="p.name" :value="p.id"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="日期">
+                    <el-date-picker v-model="editTimesheetForm.work_date" type="date" placeholder="选择日期" style="width: 100%;"></el-date-picker>
+                </el-form-item>
+                <el-form-item label="工时">
+                    <el-input-number v-model="editTimesheetForm.hours" :min="0.5" :max="12" :step="0.5" style="width: 100%;"></el-input-number>
+                </el-form-item>
+                <el-form-item label="工时类型">
+                    <el-select v-model="editTimesheetForm.work_type" style="width: 100%;">
+                        <el-option label="R&D-D (直接研发)" value="R&D-D"></el-option>
+                        <el-option label="R&D-I (间接研发)" value="R&D-I"></el-option>
+                        <el-option label="MGT/ADM (管理)" value="MGT/ADM"></el-option>
+                        <el-option label="LVE (休假)" value="LVE"></el-option>
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="任务描述">
+                    <el-input v-model="editTimesheetForm.task_description" type="textarea" :rows="4" placeholder="请描述工作内容"></el-input>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <el-button @click="showEditTimesheetDialog = false">取消</el-button>
+                <el-button type="primary" @click="updateTimesheet">保存</el-button>
+            </template>
+        </el-dialog>
+    </div>
+    
+    <script>
+        const { createApp, ref, reactive, onMounted, nextTick } = Vue;
+        const axiosInstance = axios.create({ baseURL: '/api', withCredentials: true });
+        
+        const app = createApp({
+            setup() {
+                const isLoggedIn = ref(false);
+                const loggingIn = ref(false);
+                const currentUser = ref(null);
+                const activeMenu = ref('dashboard');
+                
+                const loginForm = reactive({ username: '', password: '' });
+                const users = ref([]);
+                const projects = ref([]);
+                const timesheets = ref([]);
+                const dashboard = reactive({ total_timesheets: 0, total_hours: 0, project_hours: [], user_hours: [] });
+                const filter = reactive({ project_id: null, dateRange: null });
+                
+                const timesheetForm = reactive({
+                    user_id: null,
+                    project_id: null,
+                    work_date: new Date(),
+                    hours: 8,
+                    work_type: 'R&D-D',
+                    task_description: ''
+                });
+                
+                const projectForm = reactive({ name: '', code: '', manager_id: null, budget: 0, start_date: null, end_date: null, description: '' });
+                const userForm = reactive({ employee_id: '', name: '', username: '', password: '', department: '', position: '', role: 'member', hourly_rate: 50 });
+                const editTimesheetForm = reactive({ id: null, user_id: null, project_id: null, work_date: null, hours: 8, work_type: 'R&D-D', task_description: '' });
+                
+                const showProjectDialog = ref(false);
+                const showUserDialog = ref(false);
+                const showEditTimesheetDialog = ref(false);
+                
+                const projectChartRef = ref(null);
+                const userChartRef = ref(null);
+                const reportProjectChartRef = ref(null);
+                const reportUserChartRef = ref(null);
+                
+                let projectChart = null;
+                let userChart = null;
+                let reportProjectChart = null;
+                let reportUserChart = null;
+                
+                const handleLogin = async () => {
+                    loggingIn.value = true;
+                    try {
+                        const res = await axiosInstance.post('/login', loginForm);
+                        if (res.data.success) {
+                            currentUser.value = res.data.user;
+                            timesheetForm.user_id = res.data.user.id;
+                            isLoggedIn.value = true;
+                            await loadAllData();
+                        }
+                    } catch (e) {
+                        ElementPlus.ElMessage.error('登录失败');
+                    }
+                    loggingIn.value = false;
+                };
+                
+                const handleLogout = async () => {
+                    await axiosInstance.post('/logout');
+                    isLoggedIn.value = false;
+                    currentUser.value = null;
+                };
+                
+                const handleMenuSelect = (index) => {
+                    activeMenu.value = index;
+                    nextTick(() => {
+                        if (index === 'dashboard') {
+                            renderCharts();
+                        } else if (index === 'reports') {
+                            renderReportCharts();
+                        }
+                    });
+                };
+                
+                const loadAllData = async () => {
+                    await Promise.all([loadUsers(), loadProjects(), loadTimesheets(), loadDashboard()]);
+                    nextTick(() => renderCharts());
+                };
+                
+                const loadUsers = async () => {
+                    const res = await axiosInstance.get('/users');
+                    users.value = res.data;
+                };
+                
+                const loadProjects = async () => {
+                    const res = await axiosInstance.get('/projects');
+                    projects.value = res.data;
+                };
+                
+                const loadTimesheets = async () => {
+                    const params = {};
+                    if (filter.project_id) params.project_id = filter.project_id;
+                    if (filter.dateRange && filter.dateRange.length === 2) {
+                        params.start_date = filter.dateRange[0];
+                        params.end_date = filter.dateRange[1];
+                    }
+                    const res = await axiosInstance.get('/timesheets', { params });
+                    timesheets.value = res.data;
+                };
+                
+                const loadDashboard = async () => {
+                    const res = await axiosInstance.get('/reports/dashboard');
+                    Object.assign(dashboard, res.data);
+                };
+                
+                const submitTimesheet = async () => {
+                    console.log('点击了提交按钮');
+                    console.log('当前表单数据:', timesheetForm);
+                    
+                    if (!timesheetForm.project_id) {
+                        ElementPlus.ElMessage.warning('请选择项目');
+                        return;
+                    }
+                    if (!timesheetForm.task_description) {
+                        ElementPlus.ElMessage.warning('请填写任务描述');
+                        return;
+                    }
+                    
+                    try {
+                        let workDateStr = '';
+                        if (timesheetForm.work_date) {
+                            if (typeof timesheetForm.work_date === 'string') {
+                                if (timesheetForm.work_date.includes('T')) {
+                                    workDateStr = timesheetForm.work_date.split('T')[0];
+                                } else {
+                                    workDateStr = timesheetForm.work_date;
+                                }
+                            } else {
+                                const d = new Date(timesheetForm.work_date);
+                                const year = d.getFullYear();
+                                const month = String(d.getMonth() + 1).padStart(2, '0');
+                                const day = String(d.getDate()).padStart(2, '0');
+                                workDateStr = `${year}-${month}-${day}`;
+                            }
+                        }
+                        
+                        const data = {
+                            user_id: timesheetForm.user_id,
+                            project_id: timesheetForm.project_id,
+                            work_date: workDateStr,
+                            hours: timesheetForm.hours,
+                            work_type: timesheetForm.work_type,
+                            task_description: timesheetForm.task_description
+                        };
+                        console.log('最终提交的数据:', data);
+                        
+                        const res = await axiosInstance.post('/timesheets', data);
+                        console.log('后端响应:', res.data);
+                        
+                        if (res.data.success) {
+                            ElementPlus.ElMessage.success('提交成功');
+                            resetTimesheet();
+                            await loadTimesheets();
+                            await loadDashboard();
+                            nextTick(() => renderCharts());
+                        } else {
+                            ElementPlus.ElMessage.error(res.data.message || '提交失败');
+                        }
+                    } catch (e) {
+                        console.error('提交失败:', e);
+                        ElementPlus.ElMessage.error(e.response?.data?.message || '提交失败，请检查浏览器控制台');
+                    }
+                };
+                
+                const resetTimesheet = () => {
+                    timesheetForm.project_id = null;
+                    timesheetForm.work_date = new Date();
+                    timesheetForm.hours = 8;
+                    timesheetForm.work_type = 'R&D-D';
+                    timesheetForm.task_description = '';
+                };
+                
+                const editTimesheet = (row) => {
+                    editTimesheetForm.id = row.id;
+                    editTimesheetForm.user_id = row.user_id;
+                    editTimesheetForm.project_id = row.project_id;
+                    editTimesheetForm.work_date = row.work_date;
+                    editTimesheetForm.hours = row.hours;
+                    editTimesheetForm.work_type = row.work_type;
+                    editTimesheetForm.task_description = row.task_description;
+                    showEditTimesheetDialog.value = true;
+                };
+                
+                const updateTimesheet = async () => {
+                    if (!editTimesheetForm.project_id) {
+                        ElementPlus.ElMessage.warning('请选择项目');
+                        return;
+                    }
+                    if (!editTimesheetForm.task_description) {
+                        ElementPlus.ElMessage.warning('请填写任务描述');
+                        return;
+                    }
+                    
+                    try {
+                        let workDateStr = '';
+                        if (editTimesheetForm.work_date) {
+                            if (typeof editTimesheetForm.work_date === 'string') {
+                                if (editTimesheetForm.work_date.includes('T')) {
+                                    workDateStr = editTimesheetForm.work_date.split('T')[0];
+                                } else {
+                                    workDateStr = editTimesheetForm.work_date;
+                                }
+                            } else {
+                                const d = new Date(editTimesheetForm.work_date);
+                                const year = d.getFullYear();
+                                const month = String(d.getMonth() + 1).padStart(2, '0');
+                                const day = String(d.getDate()).padStart(2, '0');
+                                workDateStr = `${year}-${month}-${day}`;
+                            }
+                        }
+                        
+                        const data = {
+                            project_id: editTimesheetForm.project_id,
+                            work_date: workDateStr,
+                            hours: editTimesheetForm.hours,
+                            work_type: editTimesheetForm.work_type,
+                            task_description: editTimesheetForm.task_description
+                        };
+                        
+                        const res = await axiosInstance.put(`/timesheets/${editTimesheetForm.id}`, data);
+                        
+                        if (res.data.success) {
+                            ElementPlus.ElMessage.success('更新成功');
+                            showEditTimesheetDialog.value = false;
+                            await loadTimesheets();
+                            await loadDashboard();
+                            nextTick(() => renderCharts());
+                        } else {
+                            ElementPlus.ElMessage.error(res.data.message || '更新失败');
+                        }
+                    } catch (e) {
+                        console.error('更新失败:', e);
+                        ElementPlus.ElMessage.error(e.response?.data?.message || '更新失败，请检查浏览器控制台');
+                    }
+                };
+                
+                const deleteTimesheet = async (row) => {
+                    await ElementPlus.ElMessageBox.confirm('确定删除此记录？', '提示');
+                    await axiosInstance.delete(`/timesheets/${row.id}`);
+                    await loadTimesheets();
+                    await loadDashboard();
+                    ElementPlus.ElMessage.success('删除成功');
+                };
+                
+                const saveProject = async () => {
+                    await axiosInstance.post('/projects', projectForm);
+                    showProjectDialog.value = false;
+                    await loadProjects();
+                    ElementPlus.ElMessage.success('保存成功');
+                };
+                
+                const saveUser = async () => {
+                    await axiosInstance.post('/users', userForm);
+                    showUserDialog.value = false;
+                    await loadUsers();
+                    ElementPlus.ElMessage.success('保存成功');
+                };
+                
+                const exportExcel = () => {
+                    ElementPlus.ElMessage.info('导出功能开发中');
+                };
+                
+                const renderCharts = () => {
+                    if (projectChartRef.value) {
+                        projectChart = echarts.init(projectChartRef.value);
+                        projectChart.setOption({
+                            tooltip: { trigger: 'axis' },
+                            xAxis: { type: 'category', data: dashboard.project_hours.map(p => p.name) },
+                            yAxis: { type: 'value', name: '小时' },
+                            series: [{ type: 'bar', data: dashboard.project_hours.map(p => p.hours), itemStyle: { color: '#409eff' } }]
+                        });
+                    }
+                    if (userChartRef.value) {
+                        userChart = echarts.init(userChartRef.value);
+                        userChart.setOption({
+                            tooltip: { trigger: 'item' },
+                            series: [{ type: 'pie', radius: '60%', data: dashboard.user_hours.map(u => ({ name: u.name, value: u.hours })) }]
+                        });
+                    }
+                };
+                
+                const renderReportCharts = () => {
+                    if (reportProjectChartRef.value) {
+                        reportProjectChart = echarts.init(reportProjectChartRef.value);
+                        reportProjectChart.setOption({
+                            tooltip: { trigger: 'axis' },
+                            xAxis: { type: 'category', data: dashboard.project_hours.map(p => p.name) },
+                            yAxis: { type: 'value', name: '小时' },
+                            series: [{ type: 'bar', data: dashboard.project_hours.map(p => p.hours), itemStyle: { color: '#67c23a' } }]
+                        });
+                    }
+                    if (reportUserChartRef.value) {
+                        reportUserChart = echarts.init(reportUserChartRef.value);
+                        const sortedUsers = [...dashboard.user_hours].sort((a, b) => b.hours - a.hours);
+                        reportUserChart.setOption({
+                            tooltip: { trigger: 'axis' },
+                            xAxis: { type: 'value', name: '小时' },
+                            yAxis: { type: 'category', data: sortedUsers.map(u => u.name).reverse() },
+                            series: [{ type: 'bar', data: sortedUsers.map(u => u.hours).reverse(), itemStyle: { color: '#e6a23c' } }]
+                        });
+                    }
+                };
+                
+                const checkAuth = async () => {
+                    try {
+                        const res = await axiosInstance.get('/current-user');
+                        if (res.data.success) {
+                            currentUser.value = res.data.user;
+                            timesheetForm.user_id = res.data.user.id;
+                            isLoggedIn.value = true;
+                            await loadAllData();
+                        }
+                    } catch (e) {}
+                };
+                
+                onMounted(() => {
+                    checkAuth();
+                });
+                
+                return {
+                    isLoggedIn, loggingIn, currentUser, activeMenu,
+                    loginForm, users, projects, timesheets, dashboard, filter,
+                    timesheetForm, projectForm, userForm, editTimesheetForm,
+                    showProjectDialog, showUserDialog, showEditTimesheetDialog,
+                    projectChartRef, userChartRef, reportProjectChartRef, reportUserChartRef,
+                    handleLogin, handleLogout, handleMenuSelect,
+                    loadUsers, loadProjects, loadTimesheets, loadDashboard,
+                    submitTimesheet, resetTimesheet, editTimesheet, updateTimesheet, deleteTimesheet,
+                    saveProject, saveUser, exportExcel
+                };
+            }
+        });
+        
+        app.use(ElementPlus);
+        app.mount('#app');
+    </script>
+</body>
+</html>
